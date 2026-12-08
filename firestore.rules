@@ -1,0 +1,625 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'gwrimonff71@gmail.com';
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        isBootstrappedAdmin() ||
+        (exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true)
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'status', 'availableCoins', 'pendingCoins', 'lifetimeCoins', 'redeemedCoins', 'todayCoins', 'todayTasksCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'status', 'availableCoins', 'pendingCoins', 'lifetimeCoins', 'redeemedCoins', 'todayCoins', 'todayTasksCount', 'lastActiveDate', 'language', 'notificationsEnabled', 'suspiciousFlags', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.status in ['active', 'suspended', 'deletion_requested']
+        && data.availableCoins is int && data.availableCoins >= 0
+        && data.pendingCoins is int && data.pendingCoins >= 0
+        && data.lifetimeCoins is int && data.lifetimeCoins >= 0
+        && data.redeemedCoins is int && data.redeemedCoins >= 0
+        && data.todayCoins is int && data.todayCoins >= 0
+        && data.todayTasksCount is int && data.todayTasksCount >= 0
+        && (!('lastActiveDate' in data) || (data.lastActiveDate is string && data.lastActiveDate.size() <= 20))
+        && (!('language' in data) || data.language in ['en', 'bn'])
+        && (!('notificationsEnabled' in data) || data.notificationsEnabled is bool)
+        && (!('suspiciousFlags' in data) || (data.suspiciousFlags is int && data.suspiciousFlags >= 0));
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'active', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'active', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 100))
+        && data.role in ['super_admin', 'moderator', 'finance_admin']
+        && data.active is bool;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll(['id', 'title', 'description', 'instructions', 'category', 'rewardCoins', 'verificationMethod', 'maxCompletions', 'completedCount', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'description', 'instructions', 'category', 'rewardCoins', 'verificationMethod', 'requiredProof', 'targetUrl', 'maxCompletions', 'completedCount', 'startDate', 'deadline', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.description is string && data.description.size() >= 2 && data.description.size() <= 2000
+        && data.instructions is string && data.instructions.size() >= 2 && data.instructions.size() <= 3000
+        && data.category in ['website', 'reading', 'promotional', 'app_discovery', 'daily', 'custom']
+        && data.rewardCoins is int && data.rewardCoins >= 0 && data.rewardCoins <= 1000000
+        && data.verificationMethod in ['screenshot_proof', 'link_proof', 'manual_review', 'verified_callback']
+        && (!('requiredProof' in data) || (data.requiredProof is string && data.requiredProof.size() <= 500))
+        && (!('targetUrl' in data) || (data.targetUrl is string && data.targetUrl.size() <= 1000))
+        && data.maxCompletions is int && data.maxCompletions >= 1
+        && data.completedCount is int && data.completedCount >= 0
+        && (!('startDate' in data) || (data.startDate is string && data.startDate.size() <= 40))
+        && (!('deadline' in data) || (data.deadline is string && data.deadline.size() <= 40))
+        && data.status in ['active', 'paused', 'archived'];
+    }
+
+    function isValidTaskSubmission(data) {
+      return data.keys().hasAll(['id', 'taskId', 'taskTitle', 'uid', 'rewardCoins', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'taskId', 'taskTitle', 'uid', 'userEmail', 'proofText', 'proofImageUrl', 'rewardCoins', 'status', 'rejectionReason', 'reviewedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.taskId)
+        && data.taskTitle is string && data.taskTitle.size() >= 1 && data.taskTitle.size() <= 160
+        && isValidId(data.uid)
+        && (!('userEmail' in data) || (data.userEmail is string && data.userEmail.size() <= 200))
+        && (!('proofText' in data) || (data.proofText is string && data.proofText.size() <= 1500))
+        && (!('proofImageUrl' in data) || (data.proofImageUrl is string && data.proofImageUrl.size() <= 1500))
+        && data.rewardCoins is int && data.rewardCoins >= 0
+        && data.status in ['pending', 'approved', 'rejected']
+        && (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 500))
+        && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128));
+    }
+
+    function isValidSurvey(data) {
+      return data.keys().hasAll(['id', 'title', 'description', 'provider', 'surveyUrl', 'estimatedMinutes', 'rewardCoins', 'verificationMode', 'maxCompletions', 'completedCount', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'description', 'provider', 'surveyUrl', 'estimatedMinutes', 'rewardCoins', 'eligibility', 'verificationMode', 'maxCompletions', 'completedCount', 'pendingCount', 'rejectedCount', 'expiresAt', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.description is string && data.description.size() >= 2 && data.description.size() <= 2000
+        && data.provider is string && data.provider.size() >= 1 && data.provider.size() <= 100
+        && data.surveyUrl is string && data.surveyUrl.size() >= 5 && data.surveyUrl.size() <= 1000
+        && data.estimatedMinutes is int && data.estimatedMinutes >= 1 && data.estimatedMinutes <= 180
+        && data.rewardCoins is int && data.rewardCoins >= 0
+        && (!('eligibility' in data) || (data.eligibility is string && data.eligibility.size() <= 500))
+        && data.verificationMode in ['server_callback', 'provider_api']
+        && data.maxCompletions is int && data.maxCompletions >= 1
+        && data.completedCount is int && data.completedCount >= 0
+        && (!('pendingCount' in data) || (data.pendingCount is int && data.pendingCount >= 0))
+        && (!('rejectedCount' in data) || (data.rejectedCount is int && data.rejectedCount >= 0))
+        && (!('expiresAt' in data) || (data.expiresAt is string && data.expiresAt.size() <= 40))
+        && data.status in ['active', 'paused', 'expired', 'archived'];
+    }
+
+    function isValidSurveySession(data) {
+      return data.keys().hasAll(['id', 'surveyId', 'surveyTitle', 'uid', 'transactionId', 'rewardCoins', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'surveyId', 'surveyTitle', 'uid', 'transactionId', 'rewardCoins', 'status', 'providerMessage', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.surveyId)
+        && data.surveyTitle is string && data.surveyTitle.size() >= 1 && data.surveyTitle.size() <= 160
+        && isValidId(data.uid)
+        && isValidId(data.transactionId) && data.transactionId.size() >= 8
+        && data.rewardCoins is int && data.rewardCoins >= 0
+        && data.status in ['initiated', 'pending_verification', 'verified', 'rejected', 'expired']
+        && (!('providerMessage' in data) || (data.providerMessage is string && data.providerMessage.size() <= 500));
+    }
+
+    function isValidAppListing(data) {
+      return data.keys().hasAll(['id', 'appName', 'packageName', 'category', 'description', 'version', 'fileSizeBytes', 'apkDownloadUrl', 'rewardCoins', 'verificationMethod', 'downloadCount', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'appName', 'packageName', 'category', 'description', 'version', 'fileSizeBytes', 'iconUrl', 'apkDownloadUrl', 'rewardCoins', 'verificationMethod', 'downloadCount', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.appName is string && data.appName.size() >= 2 && data.appName.size() <= 120
+        && data.packageName is string && data.packageName.size() >= 3 && data.packageName.size() <= 160
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 80
+        && data.description is string && data.description.size() >= 2 && data.description.size() <= 2000
+        && data.version is string && data.version.size() >= 1 && data.version.size() <= 40
+        && data.fileSizeBytes is int && data.fileSizeBytes >= 1
+        && (!('iconUrl' in data) || (data.iconUrl is string && data.iconUrl.size() <= 1500))
+        && data.apkDownloadUrl is string && data.apkDownloadUrl.size() >= 5 && data.apkDownloadUrl.size() <= 1500
+        && data.rewardCoins is int && data.rewardCoins >= 0
+        && data.verificationMethod in ['none', 'attribution_callback', 'admin_verified']
+        && data.downloadCount is int && data.downloadCount >= 0
+        && data.status in ['published', 'unpublished', 'suspended'];
+    }
+
+    function isValidAppDownloadEvent(data) {
+      return data.keys().hasAll(['id', 'appId', 'uid', 'attributionStatus', 'createdAt'])
+        && data.keys().hasOnly(['id', 'appId', 'appName', 'uid', 'attributionStatus', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.appId)
+        && (!('appName' in data) || (data.appName is string && data.appName.size() <= 120))
+        && isValidId(data.uid)
+        && data.attributionStatus in ['started', 'verified', 'none'];
+    }
+
+    function isValidAdPlacement(data) {
+      return data.keys().hasAll(['id', 'provider', 'format', 'placementName', 'enabled', 'testMode', 'frequencyCapPerHour', 'minCooldownSeconds', 'dailyRewardLimit', 'rewardCoins', 'isIncentivizedApproved', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'provider', 'format', 'placementName', 'adUnitId', 'enabled', 'testMode', 'frequencyCapPerHour', 'minCooldownSeconds', 'dailyRewardLimit', 'rewardCoins', 'isIncentivizedApproved', 'updatedAt'])
+        && isValidId(data.id)
+        && data.provider is string && data.provider.size() >= 1 && data.provider.size() <= 80
+        && data.format in ['banner', 'native', 'interstitial', 'app_open', 'rewarded']
+        && data.placementName is string && data.placementName.size() >= 1 && data.placementName.size() <= 120
+        && (!('adUnitId' in data) || (data.adUnitId is string && data.adUnitId.size() <= 200))
+        && data.enabled is bool
+        && data.testMode is bool
+        && data.frequencyCapPerHour is int && data.frequencyCapPerHour >= 0
+        && data.minCooldownSeconds is int && data.minCooldownSeconds >= 0
+        && data.dailyRewardLimit is int && data.dailyRewardLimit >= 0
+        && data.rewardCoins is int && data.rewardCoins >= 0
+        && data.isIncentivizedApproved is bool;
+    }
+
+    function isValidRewardAdSession(data) {
+      return data.keys().hasAll(['id', 'placementId', 'uid', 'transactionId', 'rewardCoins', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'placementId', 'uid', 'transactionId', 'rewardCoins', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.placementId)
+        && isValidId(data.uid)
+        && isValidId(data.transactionId) && data.transactionId.size() >= 8
+        && data.rewardCoins is int && data.rewardCoins >= 0
+        && data.status in ['initiated', 'verified', 'unavailable', 'rejected'];
+    }
+
+    function isValidRewardSettings(data) {
+      return data.keys().hasAll(['coinsPerUnit', 'currencySymbol', 'currencyCode', 'unitCashValue', 'minWithdrawalCoins', 'maxWithdrawalCoins', 'dailyEarningLimitCoins', 'dailyWithdrawalLimitCount', 'updatedAt'])
+        && data.keys().hasOnly(['coinsPerUnit', 'currencySymbol', 'currencyCode', 'unitCashValue', 'minWithdrawalCoins', 'maxWithdrawalCoins', 'dailyEarningLimitCoins', 'dailyWithdrawalLimitCount', 'maxTaskRewardCoins', 'maxSurveyRewardCoins', 'rewardExpirationDays', 'updatedAt'])
+        && data.coinsPerUnit is int && data.coinsPerUnit >= 1
+        && data.currencySymbol is string && data.currencySymbol.size() >= 1 && data.currencySymbol.size() <= 10
+        && data.currencyCode is string && data.currencyCode.size() >= 1 && data.currencyCode.size() <= 10
+        && data.unitCashValue is number && data.unitCashValue > 0
+        && data.minWithdrawalCoins is int && data.minWithdrawalCoins >= 1
+        && data.maxWithdrawalCoins is int && data.maxWithdrawalCoins >= data.minWithdrawalCoins
+        && data.dailyEarningLimitCoins is int && data.dailyEarningLimitCoins >= 0
+        && data.dailyWithdrawalLimitCount is int && data.dailyWithdrawalLimitCount >= 1
+        && (!('maxTaskRewardCoins' in data) || (data.maxTaskRewardCoins is int && data.maxTaskRewardCoins >= 0))
+        && (!('maxSurveyRewardCoins' in data) || (data.maxSurveyRewardCoins is int && data.maxSurveyRewardCoins >= 0))
+        && (!('rewardExpirationDays' in data) || (data.rewardExpirationDays is int && data.rewardExpirationDays >= 0));
+    }
+
+    function isValidPayoutMethod(data) {
+      return data.keys().hasAll(['id', 'name', 'minCoins', 'maxCoins', 'processingFeePercent', 'accountLabel', 'enabled', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'minCoins', 'maxCoins', 'processingFeePercent', 'accountLabel', 'accountPlaceholder', 'enabled', 'updatedAt'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.minCoins is int && data.minCoins >= 1
+        && data.maxCoins is int && data.maxCoins >= data.minCoins
+        && data.processingFeePercent is number && data.processingFeePercent >= 0 && data.processingFeePercent <= 50
+        && data.accountLabel is string && data.accountLabel.size() >= 1 && data.accountLabel.size() <= 100
+        && (!('accountPlaceholder' in data) || (data.accountPlaceholder is string && data.accountPlaceholder.size() <= 100))
+        && data.enabled is bool;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['id', 'uid', 'type', 'coinAmount', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'uid', 'type', 'coinAmount', 'status', 'relatedId', 'note', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.uid)
+        && data.type in ['task_reward', 'survey_reward', 'app_reward', 'rewarded_ad', 'withdrawal_reserve', 'withdrawal_refund', 'admin_credit', 'admin_debit']
+        && data.coinAmount is int
+        && data.status in ['verified', 'pending', 'reversed']
+        && (!('relatedId' in data) || (data.relatedId is string && data.relatedId.size() <= 128))
+        && (!('note' in data) || (data.note is string && data.note.size() <= 400));
+    }
+
+    function isValidWithdrawal(data) {
+      return data.keys().hasAll(['id', 'uid', 'userName', 'methodId', 'methodName', 'accountDetailsMasked', 'coinAmount', 'grossCashAmount', 'feeCashAmount', 'netCashAmount', 'currencySymbol', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'uid', 'userName', 'methodId', 'methodName', 'accountDetailsMasked', 'accountDetailsHash', 'coinAmount', 'grossCashAmount', 'feeCashAmount', 'netCashAmount', 'currencySymbol', 'status', 'paymentReference', 'adminNote', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.uid)
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100
+        && isValidId(data.methodId)
+        && data.methodName is string && data.methodName.size() >= 1 && data.methodName.size() <= 80
+        && data.accountDetailsMasked is string && data.accountDetailsMasked.size() >= 3 && data.accountDetailsMasked.size() <= 120
+        && (!('accountDetailsHash' in data) || (data.accountDetailsHash is string && data.accountDetailsHash.size() <= 128))
+        && data.coinAmount is int && data.coinAmount >= 1
+        && data.grossCashAmount is number && data.grossCashAmount > 0
+        && data.feeCashAmount is number && data.feeCashAmount >= 0
+        && data.netCashAmount is number && data.netCashAmount > 0
+        && data.currencySymbol is string && data.currencySymbol.size() >= 1 && data.currencySymbol.size() <= 10
+        && data.status in ['pending', 'approved', 'paid', 'rejected']
+        && (!('paymentReference' in data) || (data.paymentReference is string && data.paymentReference.size() <= 160))
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 500));
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'targetUid', 'category', 'title', 'message', 'isRead', 'createdAt'])
+        && data.keys().hasOnly(['id', 'targetUid', 'category', 'title', 'message', 'readBy', 'isRead', 'scheduledFor', 'createdAt'])
+        && isValidId(data.id)
+        && data.targetUid is string && data.targetUid.size() >= 1 && data.targetUid.size() <= 128
+        && data.category in ['task', 'survey', 'reward', 'withdrawal', 'announcement', 'maintenance']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 1500
+        && (!('readBy' in data) || (data.readBy is list && data.readBy.size() <= 1000))
+        && data.isRead is bool
+        && (!('scheduledFor' in data) || (data.scheduledFor is string && data.scheduledFor.size() <= 40));
+    }
+
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll(['id', 'uid', 'subject', 'message', 'type', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'uid', 'userEmail', 'subject', 'message', 'type', 'status', 'adminReply', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.uid)
+        && (!('userEmail' in data) || (data.userEmail is string && data.userEmail.size() <= 200))
+        && data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 160
+        && data.message is string && data.message.size() >= 5 && data.message.size() <= 2000
+        && data.type in ['support', 'account_deletion']
+        && data.status in ['open', 'in_review', 'resolved']
+        && (!('adminReply' in data) || (data.adminReply is string && data.adminReply.size() <= 1500));
+    }
+
+    function isValidAppConfig(data) {
+      return data.keys().hasAll(['appName', 'supportEmail', 'maintenanceMode', 'minAppVersion', 'updatedAt'])
+        && data.keys().hasOnly(['appName', 'logoUrl', 'supportEmail', 'privacyPolicyUrl', 'termsUrl', 'maintenanceMode', 'maintenanceMessage', 'minAppVersion', 'publicAnnouncement', 'features', 'updatedAt'])
+        && data.appName is string && data.appName.size() >= 1 && data.appName.size() <= 80
+        && (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 1000))
+        && data.supportEmail is string && data.supportEmail.size() >= 3 && data.supportEmail.size() <= 200
+        && (!('privacyPolicyUrl' in data) || (data.privacyPolicyUrl is string && data.privacyPolicyUrl.size() <= 500))
+        && (!('termsUrl' in data) || (data.termsUrl is string && data.termsUrl.size() <= 500))
+        && data.maintenanceMode is bool
+        && (!('maintenanceMessage' in data) || (data.maintenanceMessage is string && data.maintenanceMessage.size() <= 500))
+        && data.minAppVersion is string && data.minAppVersion.size() >= 1 && data.minAppVersion.size() <= 30
+        && (!('publicAnnouncement' in data) || (data.publicAnnouncement is string && data.publicAnnouncement.size() <= 500))
+        && (!('features' in data) || data.features is map);
+    }
+
+    function isValidAdminLog(data) {
+      return data.keys().hasAll(['id', 'adminUid', 'adminEmail', 'action', 'targetCollection', 'targetId', 'result', 'createdAt'])
+        && data.keys().hasOnly(['id', 'adminUid', 'adminEmail', 'action', 'targetCollection', 'targetId', 'previousValue', 'updatedValue', 'reason', 'result', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.adminUid)
+        && data.adminEmail is string && data.adminEmail.size() >= 3 && data.adminEmail.size() <= 200
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 100
+        && data.targetCollection is string && data.targetCollection.size() >= 1 && data.targetCollection.size() <= 80
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
+        && (!('previousValue' in data) || (data.previousValue is string && data.previousValue.size() <= 1000))
+        && (!('updatedValue' in data) || (data.updatedValue is string && data.updatedValue.size() <= 1000))
+        && (!('reason' in data) || (data.reason is string && data.reason.size() <= 500))
+        && data.result in ['success', 'failed'];
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Users (Strict PII Isolation & Balance Lock)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isSignedIn()
+        && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().uid == userId
+        && incoming().status == 'active'
+        && incoming().availableCoins == 0
+        && incoming().pendingCoins == 0
+        && incoming().lifetimeCoins == 0
+        && incoming().redeemedCoins == 0
+        && incoming().todayCoins == 0
+        && incoming().todayTasksCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidUser(incoming()) && (
+        (isAdmin() && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time) ||
+        (isOwner(userId)
+          && existing().status == 'active'
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'language', 'notificationsEnabled', 'status', 'updatedAt'])
+          && (incoming().status == existing().status || incoming().status == 'deletion_requested')) ||
+        (isOwner(userId)
+          && isVerifiedUser()
+          && existing().status == 'active'
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['availableCoins', 'updatedAt'])
+          && incoming().availableCoins < existing().availableCoins
+          && incoming().availableCoins >= 0)
+      );
+      allow delete: if false;
+    }
+
+    // 2. Admins (Zero Client Self-Promotion)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId)
+        && isValidAdminUser(incoming())
+        && incoming().uid == adminId
+        && incoming().createdAt == request.time
+        && (isAdmin() || (isBootstrappedAdmin() && isOwner(adminId)));
+      allow update: if isValidId(adminId) && isAdmin() && isValidAdminUser(incoming()) && incoming().uid == existing().uid;
+      allow delete: if isValidId(adminId) && isAdmin() && adminId != request.auth.uid;
+    }
+
+    // 3. Tasks (Admin managed, Authenticated read)
+    match /tasks/{taskId} {
+      allow get: if isValidId(taskId) && (isAdmin() || (isSignedIn() && existing().status == 'active'));
+      allow list: if isAdmin() || (isSignedIn() && existing().status == 'active');
+      allow create: if isValidId(taskId) && isAdmin() && isValidTask(incoming()) && incoming().id == taskId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(taskId) && isAdmin() && isValidTask(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(taskId) && isAdmin();
+    }
+
+    // 4. Task Submissions (User creates pending proof, Admin approves/rejects)
+    match /taskSubmissions/{submissionId} {
+      allow get: if isValidId(submissionId) && (isAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isValidId(submissionId)
+        && isVerifiedUser()
+        && isValidTaskSubmission(incoming())
+        && incoming().id == submissionId
+        && incoming().uid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/tasks/$(incoming().taskId))
+        && get(/databases/$(database)/documents/tasks/$(incoming().taskId)).data.status == 'active'
+        && incoming().rewardCoins == get(/databases/$(database)/documents/tasks/$(incoming().taskId)).data.rewardCoins
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active';
+      allow update: if isValidId(submissionId)
+        && isAdmin()
+        && isValidTaskSubmission(incoming())
+        && incoming().id == existing().id
+        && incoming().uid == existing().uid
+        && incoming().taskId == existing().taskId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status == 'pending';
+      allow delete: if false;
+    }
+
+    // 5. Surveys
+    match /surveys/{surveyId} {
+      allow get: if isValidId(surveyId) && (isAdmin() || (isSignedIn() && existing().status == 'active'));
+      allow list: if isAdmin() || (isSignedIn() && existing().status == 'active');
+      allow create: if isValidId(surveyId) && isAdmin() && isValidSurvey(incoming()) && incoming().id == surveyId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(surveyId) && isAdmin() && isValidSurvey(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(surveyId) && isAdmin();
+    }
+
+    // 6. Survey Sessions (User initiates only; never self-verifies)
+    match /surveySessions/{sessionId} {
+      allow get: if isValidId(sessionId) && (isAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isValidId(sessionId)
+        && isVerifiedUser()
+        && isValidSurveySession(incoming())
+        && incoming().id == sessionId
+        && incoming().uid == request.auth.uid
+        && incoming().status == 'initiated'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/surveys/$(incoming().surveyId))
+        && get(/databases/$(database)/documents/surveys/$(incoming().surveyId)).data.status == 'active'
+        && incoming().rewardCoins == get(/databases/$(database)/documents/surveys/$(incoming().surveyId)).data.rewardCoins;
+      allow update: if isValidId(sessionId)
+        && isAdmin()
+        && isValidSurveySession(incoming())
+        && incoming().id == existing().id
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 7. Apps (APK Center)
+    match /apps/{appId} {
+      allow get: if isValidId(appId) && (isAdmin() || (isSignedIn() && existing().status == 'published'));
+      allow list: if isAdmin() || (isSignedIn() && existing().status == 'published');
+      allow create: if isValidId(appId) && isAdmin() && isValidAppListing(incoming()) && incoming().id == appId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(appId) && isAdmin() && isValidAppListing(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(appId) && isAdmin();
+    }
+
+    // 8. App Downloads
+    match /appDownloads/{downloadId} {
+      allow get: if isValidId(downloadId) && (isAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isValidId(downloadId)
+        && isVerifiedUser()
+        && isValidAppDownloadEvent(incoming())
+        && incoming().id == downloadId
+        && incoming().uid == request.auth.uid
+        && incoming().attributionStatus in ['started', 'none']
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/apps/$(incoming().appId));
+      allow update: if isValidId(downloadId) && isAdmin() && isValidAppDownloadEvent(incoming()) && incoming().uid == existing().uid;
+      allow delete: if false;
+    }
+
+    // 9. Ad Settings (Admin write, Signed-in read)
+    match /adSettings/{placementId} {
+      allow get: if isValidId(placementId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(placementId) && isAdmin() && isValidAdPlacement(incoming()) && incoming().id == placementId && incoming().updatedAt == request.time;
+      allow update: if isValidId(placementId) && isAdmin() && isValidAdPlacement(incoming()) && incoming().id == existing().id && incoming().updatedAt == request.time;
+      allow delete: if isValidId(placementId) && isAdmin();
+    }
+
+    // 10. Rewarded Ad Sessions
+    match /rewardAdSessions/{sessionId} {
+      allow get: if isValidId(sessionId) && (isAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isValidId(sessionId)
+        && isVerifiedUser()
+        && isValidRewardAdSession(incoming())
+        && incoming().id == sessionId
+        && incoming().uid == request.auth.uid
+        && incoming().status == 'initiated'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(sessionId) && isAdmin() && isValidRewardAdSession(incoming()) && incoming().uid == existing().uid && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 11. Reward Settings
+    match /rewardSettings/{settingId} {
+      allow get: if isValidId(settingId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(settingId) && isAdmin() && isValidRewardSettings(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) && isAdmin() && isValidRewardSettings(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 12. Payout Methods
+    match /payoutMethods/{methodId} {
+      allow get: if isValidId(methodId) && (isAdmin() || (isSignedIn() && existing().enabled == true));
+      allow list: if isAdmin() || (isSignedIn() && existing().enabled == true);
+      allow create: if isValidId(methodId) && isAdmin() && isValidPayoutMethod(incoming()) && incoming().id == methodId && incoming().updatedAt == request.time;
+      allow update: if isValidId(methodId) && isAdmin() && isValidPayoutMethod(incoming()) && incoming().id == existing().id && incoming().updatedAt == request.time;
+      allow delete: if isValidId(methodId) && isAdmin();
+    }
+
+    // 13. Transactions (Immutable Ledger - Admin or atomic withdrawal reserve)
+    match /transactions/{transactionId} {
+      allow get: if isValidId(transactionId) && (isAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isValidId(transactionId)
+        && isValidTransaction(incoming())
+        && incoming().id == transactionId
+        && incoming().createdAt == request.time
+        && (
+          isAdmin() || (
+            isVerifiedUser()
+            && incoming().uid == request.auth.uid
+            && incoming().type == 'withdrawal_reserve'
+            && incoming().coinAmount < 0
+            && incoming().status == 'pending'
+            && existsAfter(/databases/$(database)/documents/withdrawals/$(transactionId))
+          )
+        );
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // 14. Withdrawals (Atomic Reservation via Batch/Transaction; User cannot alter status)
+    match /withdrawals/{withdrawalId} {
+      allow get: if isValidId(withdrawalId) && (isAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isValidId(withdrawalId)
+        && isValidWithdrawal(incoming())
+        && incoming().id == withdrawalId
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            isVerifiedUser()
+            && incoming().uid == request.auth.uid
+            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active'
+            && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.availableCoins == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.availableCoins - incoming().coinAmount
+            && existsAfter(/databases/$(database)/documents/transactions/$(withdrawalId))
+          )
+        );
+      allow update: if isValidId(withdrawalId)
+        && isAdmin()
+        && isValidWithdrawal(incoming())
+        && incoming().id == existing().id
+        && incoming().uid == existing().uid
+        && incoming().coinAmount == existing().coinAmount
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status in ['pending', 'approved'];
+      allow delete: if false;
+    }
+
+    // 15. Notifications
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (isAdmin() || (isSignedIn() && (existing().targetUid == request.auth.uid || existing().targetUid == 'all')));
+      allow list: if isAdmin() || (isSignedIn() && (existing().targetUid == request.auth.uid || existing().targetUid == 'all'));
+      allow create: if isValidId(notificationId) && isAdmin() && isValidNotification(incoming()) && incoming().id == notificationId && incoming().createdAt == request.time;
+      allow update: if isValidId(notificationId) && isValidNotification(incoming()) && (
+        isAdmin() ||
+        (isSignedIn()
+          && (existing().targetUid == request.auth.uid || existing().targetUid == 'all')
+          && incoming().diff(existing()).affectedKeys().hasOnly(['isRead', 'readBy']))
+      );
+      allow delete: if isValidId(notificationId) && isAdmin();
+    }
+
+    // 16. Support Tickets
+    match /supportTickets/{ticketId} {
+      allow get: if isValidId(ticketId) && (isAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isValidId(ticketId)
+        && isSignedIn()
+        && isValidSupportTicket(incoming())
+        && incoming().id == ticketId
+        && incoming().uid == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(ticketId)
+        && isAdmin()
+        && isValidSupportTicket(incoming())
+        && incoming().id == existing().id
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 17. App Config (Public read for maintenance check, Admin write)
+    match /appConfig/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if isAdmin();
+      allow create: if isValidId(configId) && isAdmin() && isValidAppConfig(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(configId) && isAdmin() && isValidAppConfig(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 18. Admin Logs (Append-only Audit Trail)
+    match /adminLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId)
+        && isAdmin()
+        && isValidAdminLog(incoming())
+        && incoming().id == logId
+        && incoming().adminUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

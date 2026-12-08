@@ -1,0 +1,6 @@
+{
+  "name": "CashOrbit & APK NOVA",
+  "description": "CashOrbit Android-first online earning user app with Firebase backend, Google Sheets export, and APK NOVA remote Admin Control Center.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

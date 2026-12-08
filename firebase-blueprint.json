@@ -1,0 +1,376 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Registered CashOrbit user profile and server-managed coin balance ledger summary.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["active", "suspended", "deletion_requested"] },
+        "availableCoins": { "type": "integer" },
+        "pendingCoins": { "type": "integer" },
+        "lifetimeCoins": { "type": "integer" },
+        "redeemedCoins": { "type": "integer" },
+        "todayCoins": { "type": "integer" },
+        "todayTasksCount": { "type": "integer" },
+        "lastActiveDate": { "type": "string", "maxLength": 20 },
+        "language": { "type": "string", "enum": ["en", "bn"] },
+        "notificationsEnabled": { "type": "boolean" },
+        "suspiciousFlags": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "status", "availableCoins", "pendingCoins", "lifetimeCoins", "redeemedCoins", "todayCoins", "todayTasksCount", "createdAt", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized APK NOVA administrator record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["super_admin", "moderator", "finance_admin"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "active", "createdAt"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Admin-published earning task across website, reading, promotional, app discovery, daily, or custom categories.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "description": { "type": "string", "minLength": 2, "maxLength": 2000 },
+        "instructions": { "type": "string", "minLength": 2, "maxLength": 3000 },
+        "category": { "type": "string", "enum": ["website", "reading", "promotional", "app_discovery", "daily", "custom"] },
+        "rewardCoins": { "type": "integer" },
+        "verificationMethod": { "type": "string", "enum": ["screenshot_proof", "link_proof", "manual_review", "verified_callback"] },
+        "requiredProof": { "type": "string", "maxLength": 500 },
+        "targetUrl": { "type": "string", "maxLength": 1000 },
+        "maxCompletions": { "type": "integer" },
+        "completedCount": { "type": "integer" },
+        "startDate": { "type": "string", "maxLength": 40 },
+        "deadline": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["active", "paused", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "description", "instructions", "category", "rewardCoins", "verificationMethod", "maxCompletions", "completedCount", "status", "createdAt", "updatedAt"]
+    },
+    "TaskSubmission": {
+      "title": "TaskSubmission",
+      "description": "User proof submission for an earning task awaiting admin verification.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userEmail": { "type": "string", "maxLength": 200 },
+        "proofText": { "type": "string", "maxLength": 1500 },
+        "proofImageUrl": { "type": "string", "maxLength": 1500 },
+        "rewardCoins": { "type": "integer" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "rejectionReason": { "type": "string", "maxLength": 500 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "taskId", "taskTitle", "uid", "rewardCoins", "status", "createdAt", "updatedAt"]
+    },
+    "Survey": {
+      "title": "Survey",
+      "description": "Authorized survey listing controlled by Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "description": { "type": "string", "minLength": 2, "maxLength": 2000 },
+        "provider": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "surveyUrl": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "estimatedMinutes": { "type": "integer" },
+        "rewardCoins": { "type": "integer" },
+        "eligibility": { "type": "string", "maxLength": 500 },
+        "verificationMode": { "type": "string", "enum": ["server_callback", "provider_api"] },
+        "maxCompletions": { "type": "integer" },
+        "completedCount": { "type": "integer" },
+        "pendingCount": { "type": "integer" },
+        "rejectedCount": { "type": "integer" },
+        "expiresAt": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["active", "paused", "expired", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "description", "provider", "surveyUrl", "estimatedMinutes", "rewardCoins", "verificationMode", "maxCompletions", "completedCount", "status", "createdAt", "updatedAt"]
+    },
+    "SurveySession": {
+      "title": "SurveySession",
+      "description": "Unique tracked survey session tied to a secure transaction ID.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "surveyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "surveyTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "transactionId": { "type": "string", "minLength": 8, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rewardCoins": { "type": "integer" },
+        "status": { "type": "string", "enum": ["initiated", "pending_verification", "verified", "rejected", "expired"] },
+        "providerMessage": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "surveyId", "surveyTitle", "uid", "transactionId", "rewardCoins", "status", "createdAt", "updatedAt"]
+    },
+    "AppListing": {
+      "title": "AppListing",
+      "description": "Published APK app listing stored in Firebase Storage.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "appName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "packageName": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 2, "maxLength": 2000 },
+        "version": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "fileSizeBytes": { "type": "integer" },
+        "iconUrl": { "type": "string", "maxLength": 1500 },
+        "apkDownloadUrl": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "rewardCoins": { "type": "integer" },
+        "verificationMethod": { "type": "string", "enum": ["none", "attribution_callback", "admin_verified"] },
+        "downloadCount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["published", "unpublished", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "appName", "packageName", "category", "description", "version", "fileSizeBytes", "apkDownloadUrl", "rewardCoins", "verificationMethod", "downloadCount", "status", "createdAt", "updatedAt"]
+    },
+    "AppDownloadEvent": {
+      "title": "AppDownloadEvent",
+      "description": "Tracked APK download event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "appId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "appName": { "type": "string", "maxLength": 120 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "attributionStatus": { "type": "string", "enum": ["started", "verified", "none"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "appId", "uid", "attributionStatus", "createdAt"]
+    },
+    "AdPlacement": {
+      "title": "AdPlacement",
+      "description": "Admin-controlled advertising placement configuration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "provider": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "format": { "type": "string", "enum": ["banner", "native", "interstitial", "app_open", "rewarded"] },
+        "placementName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "adUnitId": { "type": "string", "maxLength": 200 },
+        "enabled": { "type": "boolean" },
+        "testMode": { "type": "boolean" },
+        "frequencyCapPerHour": { "type": "integer" },
+        "minCooldownSeconds": { "type": "integer" },
+        "dailyRewardLimit": { "type": "integer" },
+        "rewardCoins": { "type": "integer" },
+        "isIncentivizedApproved": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "provider", "format", "placementName", "enabled", "testMode", "frequencyCapPerHour", "minCooldownSeconds", "dailyRewardLimit", "rewardCoins", "isIncentivizedApproved", "updatedAt"]
+    },
+    "RewardAdSession": {
+      "title": "RewardAdSession",
+      "description": "Unique rewarded ad session awaiting trusted verification.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "placementId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "transactionId": { "type": "string", "minLength": 8, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rewardCoins": { "type": "integer" },
+        "status": { "type": "string", "enum": ["initiated", "verified", "unavailable", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "placementId", "uid", "transactionId", "rewardCoins", "status", "createdAt", "updatedAt"]
+    },
+    "RewardSettings": {
+      "title": "RewardSettings",
+      "description": "Global coin conversion and earning limits controlled by Admin.",
+      "type": "object",
+      "properties": {
+        "coinsPerUnit": { "type": "integer" },
+        "currencySymbol": { "type": "string", "maxLength": 10 },
+        "currencyCode": { "type": "string", "maxLength": 10 },
+        "unitCashValue": { "type": "number" },
+        "minWithdrawalCoins": { "type": "integer" },
+        "maxWithdrawalCoins": { "type": "integer" },
+        "dailyEarningLimitCoins": { "type": "integer" },
+        "dailyWithdrawalLimitCount": { "type": "integer" },
+        "maxTaskRewardCoins": { "type": "integer" },
+        "maxSurveyRewardCoins": { "type": "integer" },
+        "rewardExpirationDays": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["coinsPerUnit", "currencySymbol", "currencyCode", "unitCashValue", "minWithdrawalCoins", "maxWithdrawalCoins", "dailyEarningLimitCoins", "dailyWithdrawalLimitCount", "updatedAt"]
+    },
+    "PayoutMethod": {
+      "title": "PayoutMethod",
+      "description": "Admin-configured payout method (e.g. bKash, Nagad).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "minCoins": { "type": "integer" },
+        "maxCoins": { "type": "integer" },
+        "processingFeePercent": { "type": "number" },
+        "accountLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "accountPlaceholder": { "type": "string", "maxLength": 100 },
+        "enabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "minCoins", "maxCoins", "processingFeePercent", "accountLabel", "enabled", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Immutable coin ledger record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["task_reward", "survey_reward", "app_reward", "rewarded_ad", "withdrawal_reserve", "withdrawal_refund", "admin_credit", "admin_debit"] },
+        "coinAmount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["verified", "pending", "reversed"] },
+        "relatedId": { "type": "string", "maxLength": 128 },
+        "note": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "type", "coinAmount", "status", "createdAt"]
+    },
+    "Withdrawal": {
+      "title": "Withdrawal",
+      "description": "Withdrawal request record with atomic coin reservation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "maxLength": 100 },
+        "methodId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "methodName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "accountDetailsMasked": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "accountDetailsHash": { "type": "string", "maxLength": 128 },
+        "coinAmount": { "type": "integer" },
+        "grossCashAmount": { "type": "number" },
+        "feeCashAmount": { "type": "number" },
+        "netCashAmount": { "type": "number" },
+        "currencySymbol": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["pending", "approved", "paid", "rejected"] },
+        "paymentReference": { "type": "string", "maxLength": 160 },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "userName", "methodId", "methodName", "accountDetailsMasked", "coinAmount", "grossCashAmount", "feeCashAmount", "netCashAmount", "currencySymbol", "status", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "User or broadcast notification entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "category": { "type": "string", "enum": ["task", "survey", "reward", "withdrawal", "announcement", "maintenance"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "readBy": { "type": "array" },
+        "isRead": { "type": "boolean" },
+        "scheduledFor": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "targetUid", "category", "title", "message", "isRead", "createdAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "User support or account deletion request.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userEmail": { "type": "string", "maxLength": 200 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "type": { "type": "string", "enum": ["support", "account_deletion"] },
+        "status": { "type": "string", "enum": ["open", "in_review", "resolved"] },
+        "adminReply": { "type": "string", "maxLength": 1500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "subject", "message", "type", "status", "createdAt", "updatedAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Global application configuration controlled by APK NOVA Admin.",
+      "type": "object",
+      "properties": {
+        "appName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "logoUrl": { "type": "string", "maxLength": 1000 },
+        "supportEmail": { "type": "string", "maxLength": 200 },
+        "privacyPolicyUrl": { "type": "string", "maxLength": 500 },
+        "termsUrl": { "type": "string", "maxLength": 500 },
+        "maintenanceMode": { "type": "boolean" },
+        "maintenanceMessage": { "type": "string", "maxLength": 500 },
+        "minAppVersion": { "type": "string", "maxLength": 30 },
+        "publicAnnouncement": { "type": "string", "maxLength": 500 },
+        "features": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["appName", "supportEmail", "maintenanceMode", "minAppVersion", "updatedAt"]
+    },
+    "AdminLog": {
+      "title": "AdminLog",
+      "description": "Immutable audit log of administrative actions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminEmail": { "type": "string", "maxLength": 200 },
+        "action": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "targetCollection": { "type": "string", "maxLength": 80 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "previousValue": { "type": "string", "maxLength": 1000 },
+        "updatedValue": { "type": "string", "maxLength": 1000 },
+        "reason": { "type": "string", "maxLength": 500 },
+        "result": { "type": "string", "enum": ["success", "failed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "adminUid", "adminEmail", "action", "targetCollection", "targetId", "result", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/User" }, "description": "User profiles and server-controlled balances" },
+    "/admins/{adminId}": { "schema": { "$ref": "#/entities/AdminUser" }, "description": "Authorized admin accounts" },
+    "/tasks/{taskId}": { "schema": { "$ref": "#/entities/Task" }, "description": "Remote tasks managed by Admin" },
+    "/taskSubmissions/{submissionId}": { "schema": { "$ref": "#/entities/TaskSubmission" }, "description": "Task completion proof submissions" },
+    "/surveys/{surveyId}": { "schema": { "$ref": "#/entities/Survey" }, "description": "Remote surveys managed by Admin" },
+    "/surveySessions/{sessionId}": { "schema": { "$ref": "#/entities/SurveySession" }, "description": "Tracked survey completion sessions" },
+    "/apps/{appId}": { "schema": { "$ref": "#/entities/AppListing" }, "description": "Published APK app listings" },
+    "/appDownloads/{downloadId}": { "schema": { "$ref": "#/entities/AppDownloadEvent" }, "description": "APK download tracking events" },
+    "/adSettings/{placementId}": { "schema": { "$ref": "#/entities/AdPlacement" }, "description": "Ad placement and frequency configs" },
+    "/rewardAdSessions/{sessionId}": { "schema": { "$ref": "#/entities/RewardAdSession" }, "description": "Verified rewarded ad sessions" },
+    "/rewardSettings/{settingId}": { "schema": { "$ref": "#/entities/RewardSettings" }, "description": "Coin conversion and withdrawal limit configs" },
+    "/payoutMethods/{methodId}": { "schema": { "$ref": "#/entities/PayoutMethod" }, "description": "Admin-configured payout methods" },
+    "/transactions/{transactionId}": { "schema": { "$ref": "#/entities/Transaction" }, "description": "Immutable coin transaction ledger" },
+    "/withdrawals/{withdrawalId}": { "schema": { "$ref": "#/entities/Withdrawal" }, "description": "User withdrawal requests" },
+    "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/NotificationItem" }, "description": "User and broadcast notifications" },
+    "/supportTickets/{ticketId}": { "schema": { "$ref": "#/entities/SupportTicket" }, "description": "User support and account deletion tickets" },
+    "/appConfig/{configId}": { "schema": { "$ref": "#/entities/AppConfig" }, "description": "Global User App settings" },
+    "/adminLogs/{logId}": { "schema": { "$ref": "#/entities/AdminLog" }, "description": "Immutable admin audit logs" }
+  }
+}

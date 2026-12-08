@@ -1,0 +1,21 @@
+{
+  "name": "cashorbit-apknova-functions",
+  "version": "1.0.0",
+  "description": "Server-side Firebase Cloud Functions for CashOrbit User App and APK NOVA Admin Control Center",
+  "main": "lib/index.js",
+  "scripts": {
+    "build": "tsc",
+    "serve": "npm run build && firebase emulators:start --only functions",
+    "deploy": "firebase deploy --only functions"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0"
+  },
+  "engines": {
+    "node": "20"
+  }
+}
